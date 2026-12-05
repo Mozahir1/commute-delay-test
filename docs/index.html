@@ -14,6 +14,7 @@
   button { font: inherit; padding: 6px 12px; }
   #status { min-height: 1.4em; }
   #alerts:empty::before { content: "No alerts in the last 12 hours."; opacity: .6; }
+  #live:empty::before { content: "Loading MTA alerts…"; opacity: .6; }
   #tokenBox { margin-top: 2em; border-top: 1px solid var(--line); padding-top: 1em; }
   .days { position: relative; }
   .days summary.pick { list-style: none; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -28,7 +29,9 @@
 <body>
 <h1>Commute alerts</h1>
 <p>Your phone gets anything the MTA posts on an event's lines, 60, 30 and 10 minutes before it starts. Nothing posted, no notification.</p>
-<h2>Alerts</h2>
+<h2>Latest MTA alerts <small id="checked"></small></h2>
+<ul id="live"></ul>
+<h2>Sent to my phone</h2>
 <ul id="alerts"></ul>
 <table>
   <thead><tr><th>Event</th><th>Days</th><th>Time (NY)</th><th>Lines</th><th></th></tr></thead>
@@ -152,6 +155,26 @@ document.getElementById("save").onclick = async () => {
   } catch (e) { note.textContent = `Not saved: ${e.message}`; }
 };
 load();
+
+const live = document.getElementById("live"), checked = document.getElementById("checked");
+async function refresh() {  // the 5 alerts the MTA posted or updated most recently, on any line, checked every 30 seconds
+  try {
+    const feed = await (await fetch("https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/camsys%2Fsubway-alerts.json", { cache: "no-store" })).json();
+    const latest = feed.entity.map(({ alert: a }) => ({ a, m: a["transit_realtime.mercury_alert"] || {} }))
+      .filter(({ m }) => !["Station Notice", "Information Outage"].includes(m.alert_type))
+      .map(x => ({ ...x, t: +(x.m.updated_at || x.m.created_at || 0) })).sort((x, y) => y.t - x.t).slice(0, 5);
+    live.replaceChildren(...latest.map(({ a, m, t }) => {
+      const li = document.createElement("li"), lines = [...new Set((a.informed_entity || []).map(e => e.route_id).filter(Boolean))];
+      li.append(new Date(t * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }), " ",
+        Object.assign(document.createElement("a"), { href: "https://www.mta.info/", target: "_blank", textContent: `${lines.join(", ")}: ${m.alert_type}` }),
+        " ", a.header_text.translation.find(t => t.language === "en")?.text || "");
+      return li;
+    }));
+    checked.textContent = `(checked ${new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })})`;
+  } catch (e) { checked.textContent = `(couldn't reach the MTA: ${e.message})`; }
+}
+refresh();
+setInterval(refresh, 30000);
 
 const topic = document.getElementById("topic"), alerts = document.getElementById("alerts");
 let feed = null;
