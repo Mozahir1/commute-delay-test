@@ -13,6 +13,7 @@
   input[type=checkbox] { width: auto; }
   button { font: inherit; padding: 6px 12px; }
   #status { min-height: 1.4em; }
+  #alerts:empty::before { content: "No alerts in the last 12 hours."; opacity: .6; }
   #tokenBox { margin-top: 2em; border-top: 1px solid var(--line); padding-top: 1em; }
   .days { position: relative; }
   .days summary.pick { list-style: none; border: 1px solid var(--line); border-radius: 4px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -27,6 +28,8 @@
 <body>
 <h1>Commute alerts</h1>
 <p>Your phone gets anything the MTA posts on an event's lines, 60, 30 and 10 minutes before it starts. Nothing posted, no notification.</p>
+<h2>Alerts</h2>
+<ul id="alerts"></ul>
 <table>
   <thead><tr><th>Event</th><th>Days</th><th>Time (NY)</th><th>Lines</th><th></th></tr></thead>
   <tbody id="rows"></tbody>
@@ -34,10 +37,12 @@
 <p><button id="add">Add event</button> <button id="save">Save</button></p>
 <p id="status" role="status"></p>
 <details id="tokenBox">
-  <summary>GitHub token (needed to save)</summary>
+  <summary>Settings: GitHub token (needed to save) and ntfy topic (to show alerts)</summary>
   <p>Create a <a href="https://github.com/settings/personal-access-tokens/new">fine-grained token</a> with access to only
   <b>commute-delay-test</b> and <b>Contents: Read and write</b>. It's kept in this browser only.</p>
   <input id="token" type="password" autocomplete="off" placeholder="github_pat_...">
+  <p>Your ntfy topic, also kept in this browser only:</p>
+  <input id="topic" type="password" autocomplete="off" placeholder="ntfy topic">
 </details>
 <script>
 const FILE = "https://api.github.com/repos/Mozahir1/commute-delay-test/contents/events.json";
@@ -147,6 +152,26 @@ document.getElementById("save").onclick = async () => {
   } catch (e) { note.textContent = `Not saved: ${e.message}`; }
 };
 load();
+
+const topic = document.getElementById("topic"), alerts = document.getElementById("alerts");
+let feed = null;
+function listen() {  // shows what the checker sent to the phone in the last 12 hours, and new alerts as they arrive
+  const name = topic.value.trim();
+  if (!name) return;
+  store.set("topic", name);
+  feed?.close();
+  alerts.replaceChildren();
+  feed = new EventSource(`https://ntfy.sh/${encodeURIComponent(name)}/sse?since=12h`);
+  feed.onmessage = e => {
+    const m = JSON.parse(e.data), li = document.createElement("li");
+    li.append(new Date(m.time * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }), " ",
+      Object.assign(document.createElement("a"), { href: m.click || "https://www.mta.info/", target: "_blank", textContent: m.title || m.message, title: m.message }));
+    alerts.prepend(li);
+  };
+}
+topic.value = store.get("topic");
+topic.onchange = listen;
+listen();
 </script>
 </body>
 </html>
