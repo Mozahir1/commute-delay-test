@@ -70,5 +70,11 @@
     "days": "Mon",
     "time": "07:00",
     "lines": "E F"
+  },
+  {
+    "name": "stay at home!",
+    "days": "",
+    "time": "13:00",
+    "lines": "E"
   }
 ]
